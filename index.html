@@ -1,11 +1,647 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teste do mapa</title>
+<title>Onde estou no mapa</title>
+<style>
+:root{
+  --abyss:#0e2433;
+  --abyss-2:#16364b;
+  --line:#2b4f66;
+  --text:#e6eef2;
+  --muted:#9fb6c3;
+  --tide:#3fb8af;
+  --lantern:#f4b942;
+  --sea:#0a1a26;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--abyss);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh;height:100dvh}
+#stage{position:relative;background:var(--sea);min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.cal{cursor:crosshair}
+#hud{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 70px);background:rgba(14,36,51,.88);padding:6px 10px;border-radius:6px;font-variant-numeric:tabular-nums;pointer-events:none}
+#aviso{position:absolute;left:10px;top:10px;max-width:calc(100% - 70px);background:var(--lantern);color:#1a1405;padding:6px 10px;border-radius:6px;font-weight:600}
+#aviso:empty{display:none}
+#zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+#zoom button{width:42px;height:42px;padding:0;font-size:1.2rem;background:rgba(14,36,51,.9)}
+#carregando{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted);background:var(--sea)}
+#carregando[hidden]{display:none}
+#panel{background:var(--abyss);border-left:1px solid var(--line);padding:18px 18px 28px;overflow:auto;min-height:0}
+h1{font:600 1.6rem/1.15 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;margin:0 0 6px}
+h2{font:600 1.05rem/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;margin:22px 0 8px}
+.hint{color:var(--muted);margin:0 0 14px}
+label{display:block;color:var(--muted);font-size:.85rem}
+input[type=number],input[type=search],select{width:100%;padding:9px 10px;margin-top:4px;background:var(--abyss-2);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit}
+.row{display:flex;gap:10px;margin-bottom:10px}
+.row>*{flex:1}
+button{font:inherit;color:var(--text);background:var(--abyss-2);border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer}
+button:hover{border-color:var(--tide)}
+button.primary{background:var(--lantern);color:#1a1405;border-color:var(--lantern);font-weight:600}
+:focus-visible{outline:2px solid var(--lantern);outline-offset:2px}
+#info{white-space:pre-line;min-height:3em;margin:6px 0 12px;font-variant-numeric:tabular-nums}
+#lista{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+#lista button{width:100%;display:flex;justify-content:space-between;gap:10px;text-align:left}
+#lista .vazio{color:var(--muted)}
+.coord{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--text);font-size:.95rem}
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600}
+details p{color:var(--muted);margin:10px 0}
+#calLista{margin:8px 0;padding-left:18px;color:var(--muted)}
+#calResultado{white-space:pre-line;color:var(--text);font-variant-numeric:tabular-nums}
+.credito{margin-top:26px;color:var(--muted);font-size:.85rem}
+.credito a{color:var(--tide)}
+@media (max-width:800px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,46vh);grid-template-rows:minmax(0,1fr) minmax(0,46dvh)}
+  #panel{border-left:0;border-top:1px solid var(--line)}
+}
+</style>
 </head>
 <body>
-<img src="Earth123k.png" style="max-width:100%">
+<div id="app">
+  <div id="stage">
+    <canvas id="c" tabindex="0" aria-label="Mapa com grade de coordenadas. Use as setas para mover e + ou - para aproximar."></canvas>
+    <div id="carregando">Carregando o mapa (cerca de 43 MB)...</div>
+    <div id="aviso" role="status" aria-live="polite"></div>
+    <div id="zoom">
+      <button id="zin" type="button" aria-label="Aproximar">+</button>
+      <button id="zout" type="button" aria-label="Afastar">&minus;</button>
+      <button id="zfit" type="button" aria-label="Ver o mapa inteiro">&#x2922;</button>
+    </div>
+    <div id="hud">Arraste para mover. Role ou pince para aproximar.</div>
+  </div>
+
+  <aside id="panel">
+    <h1>Onde estou?</h1>
+    <p class="hint">Digite as coordenadas que aparecem no jogo (no Java, aperte F3 e leia o XYZ) e veja o ponto no mapa.</p>
+
+    <div class="row">
+      <label>X<input id="inX" type="number" inputmode="numeric" step="1" placeholder="0"></label>
+      <label>Z<input id="inZ" type="number" inputmode="numeric" step="1" placeholder="0"></label>
+    </div>
+    <div class="row">
+      <button id="btnMostrar" class="primary" type="button">Mostrar no mapa</button>
+      <button id="btnLimpar" type="button">Limpar</button>
+    </div>
+
+    <p id="info">Toque no mapa para ver as coordenadas de qualquer ponto.</p>
+    <div class="row">
+      <button id="btnCoords" type="button">Copiar coordenadas</button>
+      <button id="btnTp" type="button">Copiar /tp</button>
+    </div>
+    <div class="row">
+      <button id="btnLink" type="button">Copiar link da minha posição</button>
+    </div>
+
+    <h2>Locais</h2>
+    <input id="busca" type="search" placeholder="Buscar local" aria-label="Buscar local">
+    <ul id="lista"></ul>
+
+    <h2>Grade</h2>
+    <label>Espaçamento
+      <select id="selGrade">
+        <option value="auto">Automático</option>
+        <option value="100">100 blocos</option>
+        <option value="250">250 blocos</option>
+        <option value="500">500 blocos</option>
+        <option value="1000">1.000 blocos</option>
+        <option value="2000">2.000 blocos</option>
+        <option value="5000">5.000 blocos</option>
+      </select>
+    </label>
+    <label class="check"><input id="chkGrade" type="checkbox" checked> Mostrar grade</label>
+
+    <details>
+      <summary>Calibrar o mapa</summary>
+      <p>O mapa começa com uma estimativa: 24.000 blocos de largura e o centro (0, 0) no meio da imagem. Se os pontos ficarem deslocados, escolha dois locais longe um do outro, marque cada um no lugar certo da imagem e a grade se ajusta.</p>
+      <label>Local conhecido<select id="selCal"></select></label>
+      <div class="row" style="margin-top:10px">
+        <button id="btnMarcar" type="button">Marcar no mapa</button>
+        <button id="btnRestaurar" type="button">Restaurar padrão</button>
+      </div>
+      <ul id="calLista"></ul>
+      <p id="calResultado"></p>
+      <button id="btnCopiarCal" type="button" hidden>Copiar configuração</button>
+    </details>
+
+    <p class="credito">Imagem do mapa: <a href="https://www.planetminecraft.com/project/earth-1-21-4-multiplayer-ready-the-first-actual-earth-map-ever-made-all-867-of-earth-s-biomes-properly-represented/" target="_blank" rel="noopener">Earth, de Cannon Man (Planet Minecraft)</a>.</p>
+  </aside>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Configuração ---------- */
+const IMG_SRC = 'Earth123k.png';
+let IMG_W = 7736, IMG_H = 4423;
+const LARGURA_BLOCOS = 24000;
+
+// Para adicionar um local, copie uma linha e troque nome, x e z.
+const LOCAIS = [
+  { nome: 'Ponto inicial (0, 0)', x: 0, z: 0 },
+  { nome: 'Londres', x: 0, z: -3000 },
+  { nome: 'Estreito de Gibraltar', x: -300, z: -1800 },
+  { nome: 'Delta do Nilo', x: 2000, z: -1440 },
+  { nome: 'São Petersburgo', x: 2000, z: -3800 },
+  { nome: 'Monte Kilimanjaro', x: 2500, z: 900 },
+  { nome: 'Madagascar', x: 3000, z: 2000 },
+  { nome: 'Monte Everest', x: 5700, z: -1200 },
+  { nome: 'Monte Fuji', x: 9200, z: -1800 },
+  { nome: 'Fossa das Marianas', x: 9900, z: -460 },
+  { nome: 'Sydney, Austrália', x: 10000, z: 3000 },
+  { nome: 'Nova York', x: -5000, z: -2200 },
+  { nome: 'Miami', x: -5300, z: -1000 },
+  { nome: 'Pântano da Louisiana', x: -6400, z: -1400 },
+  { nome: 'Porto Rico', x: -4400, z: -500 },
+  { nome: 'Rio de Janeiro', x: -3000, z: 2300 },
+  { nome: 'Florestas alagadas da Amazônia', x: -4000, z: 900 },
+  { nome: 'Los Angeles', x: -8000, z: -1700 },
+  { nome: 'Havaí', x: -10000, z: -600 },
+  { nome: 'Anchorage', x: -10000, z: -4000 }
+];
+
+/* ---------- Utilidades ---------- */
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString('pt-BR');
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const ler = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const apagar = k => { try { localStorage.removeItem(k); } catch (e) {} };
+
+/* ---------- Calibração (bloco <-> pixel da imagem) ---------- */
+const padrao = () => ({ bx: LARGURA_BLOCOS / IMG_W, bz: LARGURA_BLOCOS / IMG_W, ox: IMG_W / 2, oz: IMG_H / 2 });
+const valida = c => (c && [c.bx, c.bz, c.ox, c.oz].every(Number.isFinite) && c.bx > 0 && c.bz > 0) ? c : null;
+let cal = valida(ler('mapaCal')) || padrao();
+const paraImg = (x, z) => ({ px: cal.ox + x / cal.bx, py: cal.oz + z / cal.bz });
+const paraBloco = (px, py) => ({ x: (px - cal.ox) * cal.bx, z: (py - cal.oz) * cal.bz });
+
+/* ---------- Estado ---------- */
+const cv = $('c');
+const ctx = cv.getContext('2d');
+let cw = 0, ch = 0, dpr = 1, fitS = 0.1, imgOk = false, iniciado = false;
+const view = { s: 0.1, tx: 0, ty: 0 };
+let me = null, pick = null, lastPoint = null, calibrando = null;
+const pares = [];
+const MAXS = 8;
+
+const img = new Image();
+img.decoding = 'async';
+img.onload = () => {
+  if (img.naturalWidth && (img.naturalWidth !== IMG_W || img.naturalHeight !== IMG_H)) {
+    IMG_W = img.naturalWidth; IMG_H = img.naturalHeight;
+    if (!ler('mapaCal')) cal = padrao();
+  }
+  imgOk = true;
+  $('carregando').hidden = true;
+  resize(true);
+  const h = lerHash();
+  if (h) definirMe(h.x, h.z, true);
+};
+img.onerror = () => { $('carregando').textContent = 'Não encontrei o arquivo Earth123k.png na mesma pasta desta página.'; };
+img.src = IMG_SRC;
+
+/* ---------- Tela ---------- */
+function resize(forcar) {
+  const r = cv.parentElement.getBoundingClientRect();
+  dpr = window.devicePixelRatio || 1;
+  cw = r.width; ch = r.height;
+  cv.width = Math.max(1, Math.round(cw * dpr));
+  cv.height = Math.max(1, Math.round(ch * dpr));
+  fitS = Math.min(cw / IMG_W, ch / IMG_H);
+  if (!iniciado || forcar === true) { ajustar(); iniciado = true; }
+  limitar();
+  desenhar();
+}
+function ajustar() {
+  view.s = fitS;
+  view.tx = (cw - IMG_W * view.s) / 2;
+  view.ty = (ch - IMG_H * view.s) / 2;
+}
+function limitar() {
+  const m = 120;
+  view.tx = Math.min(cw - m, Math.max(m - IMG_W * view.s, view.tx));
+  view.ty = Math.min(ch - m, Math.max(m - IMG_H * view.s, view.ty));
+}
+function zoomEm(cx, cy, f) {
+  const ns = Math.min(MAXS, Math.max(fitS * 0.8, view.s * f));
+  view.tx = cx - (cx - view.tx) * (ns / view.s);
+  view.ty = cy - (cy - view.ty) * (ns / view.s);
+  view.s = ns;
+  limitar();
+  desenhar();
+}
+function voarPara(x, z) {
+  const { px, py } = paraImg(x, z);
+  view.s = Math.min(MAXS, Math.max(view.s, fitS * 3));
+  view.tx = cw / 2 - px * view.s;
+  view.ty = ch / 2 - py * view.s;
+  limitar();
+  desenhar();
+}
+
+/* ---------- Desenho ---------- */
+let agendado = false;
+function desenhar() {
+  if (agendado) return;
+  agendado = true;
+  requestAnimationFrame(() => { agendado = false; render(); });
+}
+const telaX = x => view.tx + paraImg(x, 0).px * view.s;
+const telaZ = z => view.ty + paraImg(0, z).py * view.s;
+
+function rotulo(txt, x, y) {
+  ctx.font = '600 11px system-ui, sans-serif';
+  const w = ctx.measureText(txt).width + 8;
+  ctx.fillStyle = 'rgba(14,36,51,.85)';
+  ctx.fillRect(x, y - 12, w, 16);
+  ctx.fillStyle = '#e6eef2';
+  ctx.fillText(txt, x + 4, y);
+  return w;
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0a1a26';
+  ctx.fillRect(0, 0, cw, ch);
+  if (!imgOk) return;
+
+  ctx.imageSmoothingEnabled = view.s < 2.5;
+  const vx0 = Math.max(0, -view.tx / view.s), vy0 = Math.max(0, -view.ty / view.s);
+  const vx1 = Math.min(IMG_W, (cw - view.tx) / view.s), vy1 = Math.min(IMG_H, (ch - view.ty) / view.s);
+  if (vx1 > vx0 && vy1 > vy0) {
+    ctx.drawImage(img, vx0, vy0, vx1 - vx0, vy1 - vy0,
+      view.tx + vx0 * view.s, view.ty + vy0 * view.s, (vx1 - vx0) * view.s, (vy1 - vy0) * view.s);
+  }
+  if ($('chkGrade').checked) desenharGrade();
+  desenharLocais();
+  desenharPontos();
+}
+
+function passoGrade() {
+  const sel = $('selGrade').value;
+  if (sel !== 'auto') return Number(sel);
+  const passos = [50, 100, 250, 500, 1000, 2000, 5000, 10000];
+  for (const p of passos) if (p / cal.bx * view.s >= 80) return p;
+  return passos[passos.length - 1];
+}
+
+function desenharGrade() {
+  const passo = passoGrade();
+  const cx0 = Math.max(view.tx, 0), cy0 = Math.max(view.ty, 0);
+  const cx1 = Math.min(view.tx + IMG_W * view.s, cw), cy1 = Math.min(view.ty + IMG_H * view.s, ch);
+  if (cx1 <= cx0 || cy1 <= cy0) return;
+  const a = paraBloco((cx0 - view.tx) / view.s, (cy0 - view.ty) / view.s);
+  const b = paraBloco((cx1 - view.tx) / view.s, (cy1 - view.ty) / view.s);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+  ctx.clip();
+
+  const nomesX = [], nomesZ = [];
+  for (let x = Math.ceil(a.x / passo) * passo; x <= b.x; x += passo) {
+    const sx = Math.round(telaX(x)) + 0.5;
+    ctx.strokeStyle = x === 0 ? 'rgba(244,185,66,.95)' : 'rgba(255,255,255,.32)';
+    ctx.lineWidth = x === 0 ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(sx, cy0); ctx.lineTo(sx, cy1); ctx.stroke();
+    nomesX.push([sx, x]);
+  }
+  for (let z = Math.ceil(a.z / passo) * passo; z <= b.z; z += passo) {
+    const sy = Math.round(telaZ(z)) + 0.5;
+    ctx.strokeStyle = z === 0 ? 'rgba(244,185,66,.95)' : 'rgba(255,255,255,.32)';
+    ctx.lineWidth = z === 0 ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(cx0, sy); ctx.lineTo(cx1, sy); ctx.stroke();
+    nomesZ.push([sy, z]);
+  }
+  for (const [sx, x] of nomesX) rotulo('X ' + fmt(x), sx + 3, cy0 + 14);
+  for (const [sy, z] of nomesZ) rotulo('Z ' + fmt(z), cx0 + 3, sy - 3);
+  ctx.restore();
+}
+
+function desenharLocais() {
+  const comNomes = view.s >= fitS * 2;
+  for (const l of LOCAIS) {
+    const { px, py } = paraImg(l.x, l.z);
+    const sx = view.tx + px * view.s, sy = view.ty + py * view.s;
+    if (sx < -80 || sy < -20 || sx > cw + 80 || sy > ch + 20) continue;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#3fb8af';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0e2433';
+    ctx.stroke();
+    if (comNomes) rotulo(l.nome, sx + 9, sy + 4);
+  }
+}
+
+function marcador(p, cor, nome) {
+  const { px, py } = paraImg(p.x, p.z);
+  const sx = view.tx + px * view.s, sy = view.ty + py * view.s;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#0e2433';
+  ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = cor;
+  ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = cor;
+  ctx.beginPath(); ctx.arc(sx, sy, 3, 0, Math.PI * 2); ctx.fill();
+  if (nome) rotulo(nome, sx + 14, sy - 10);
+}
+function desenharPontos() {
+  if (pick) marcador(pick, '#ffffff', '');
+  if (me) marcador(me, '#f4b942', 'Você');
+}
+
+/* ---------- Informações ---------- */
+function descrever(p) {
+  let t = 'X ' + fmt(p.x) + '   Z ' + fmt(p.z);
+  let melhor = null, dist = Infinity;
+  for (const l of LOCAIS) {
+    const d = Math.hypot(l.x - p.x, l.z - p.z);
+    if (d < dist) { dist = d; melhor = l; }
+  }
+  if (melhor) t += '\n    perto de ' + melhor.nome + ' (a ' + fmt(dist) + ' blocos)';
+  return t;
+}
+function atualizarInfo() {
+  const linhas = [];
+  if (me) linhas.push('Você: ' + descrever(me));
+  if (pick) linhas.push('Ponto: ' + descrever(pick));
+  $('info').textContent = linhas.length ? linhas.join('\n') : 'Toque no mapa para ver as coordenadas de qualquer ponto.';
+}
+let avisoT = 0;
+function avisar(msg) {
+  $('aviso').textContent = msg;
+  clearTimeout(avisoT);
+  avisoT = setTimeout(() => { $('aviso').textContent = ''; }, 3200);
+}
+function dentro(px, py) { return px >= 0 && py >= 0 && px <= IMG_W && py <= IMG_H; }
+
+/* ---------- Minha posição ---------- */
+function lerHash() {
+  const m = /x=(-?\d+(?:\.\d+)?)&z=(-?\d+(?:\.\d+)?)/.exec(location.hash);
+  return m ? { x: Number(m[1]), z: Number(m[2]) } : null;
+}
+function definirMe(x, z, voar) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { avisar('Digite números em X e em Z.'); return; }
+  const { px, py } = paraImg(x, z);
+  if (!dentro(px, py)) { avisar('Essas coordenadas ficam fora da imagem do mapa.'); }
+  me = { x: Math.round(x), z: Math.round(z) };
+  lastPoint = me;
+  $('inX').value = me.x;
+  $('inZ').value = me.z;
+  try { history.replaceState(null, '', '#x=' + me.x + '&z=' + me.z); } catch (e) {}
+  atualizarInfo();
+  if (voar) voarPara(me.x, me.z); else desenhar();
+}
+
+/* ---------- Copiar ---------- */
+async function copiar(txt, msg) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch (e) {
+    const t = document.createElement('textarea');
+    t.value = txt; document.body.append(t); t.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    t.remove();
+  }
+  avisar(msg);
+}
+
+/* ---------- Lista de locais ---------- */
+function montarLista(filtro) {
+  const ul = $('lista');
+  ul.textContent = '';
+  const f = norm(filtro || '');
+  const itens = LOCAIS.filter(l => norm(l.nome).includes(f));
+  for (const l of itens) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    const n = document.createElement('span'); n.textContent = l.nome;
+    const c = document.createElement('span'); c.className = 'coord'; c.textContent = fmt(l.x) + ', ' + fmt(l.z);
+    b.append(n, c);
+    b.addEventListener('click', () => {
+      pick = { x: l.x, z: l.z };
+      lastPoint = pick;
+      atualizarInfo();
+      voarPara(l.x, l.z);
+    });
+    li.append(b);
+    ul.append(li);
+  }
+  if (!itens.length) {
+    const li = document.createElement('li');
+    li.className = 'vazio';
+    li.textContent = 'Nenhum local com esse nome.';
+    ul.append(li);
+  }
+}
+function montarSelCal() {
+  const s = $('selCal');
+  s.textContent = '';
+  LOCAIS.forEach((l, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = l.nome;
+    s.append(o);
+  });
+}
+
+/* ---------- Calibração ---------- */
+function ajusteLinear(xs, ps, kPadrao) {
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const mp = ps.reduce((a, b) => a + b, 0) / n;
+  let sxx = 0, sxp = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxp += (xs[i] - mx) * (ps[i] - mp); }
+  const k = sxx > 1e-6 ? sxp / sxx : kPadrao;
+  return { k, o: mp - k * mx };
+}
+function listarPares() {
+  const ul = $('calLista');
+  ul.textContent = '';
+  for (const p of pares) {
+    const li = document.createElement('li');
+    li.textContent = p.nome + ' marcado';
+    ul.append(li);
+  }
+}
+function aplicarCalibracao() {
+  const padraoAtual = padrao();
+  const fx = ajusteLinear(pares.map(p => p.x), pares.map(p => p.px), 1 / padraoAtual.bx);
+  const fz = ajusteLinear(pares.map(p => p.z), pares.map(p => p.py), 1 / padraoAtual.bz);
+  if (!(fx.k > 0) || !(fz.k > 0)) {
+    $('calResultado').textContent = 'Os pontos marcados não formam um mapa válido. Marque de novo, com locais mais distantes entre si.';
+    return;
+  }
+  cal = { bx: 1 / fx.k, bz: 1 / fz.k, ox: fx.o, oz: fz.o };
+  guardar('mapaCal', cal);
+  const r = v => Math.round(v * 100000) / 100000;
+  $('calResultado').textContent = 'Calibração aplicada neste navegador.\nBlocos por pixel: X ' + r(cal.bx) + ', Z ' + r(cal.bz) + '.';
+  $('btnCopiarCal').hidden = false;
+  desenhar();
+}
+function textoConfig() {
+  const r = v => Math.round(v * 100000) / 100000;
+  return 'const padrao = () => ({ bx: ' + r(cal.bx) + ', bz: ' + r(cal.bz) + ', ox: ' + r(cal.ox) + ', oz: ' + r(cal.oz) + ' });';
+}
+
+/* ---------- Interação com o mapa ---------- */
+const ptrs = new Map();
+let moveu = 0, distAnt = 0;
+const distPtrs = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+const meioPtrs = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+
+function atualizarCursor(sx, sy) {
+  const px = (sx - view.tx) / view.s, py = (sy - view.ty) / view.s;
+  if (!imgOk || !dentro(px, py)) return;
+  const b = paraBloco(px, py);
+  $('hud').textContent = 'X ' + fmt(b.x) + '   Z ' + fmt(b.z);
+}
+
+function clicar(e) {
+  const r = cv.getBoundingClientRect();
+  const px = (e.clientX - r.left - view.tx) / view.s, py = (e.clientY - r.top - view.ty) / view.s;
+  if (!dentro(px, py)) return;
+  if (calibrando) {
+    const i = pares.findIndex(p => p.nome === calibrando.nome);
+    const par = { nome: calibrando.nome, x: calibrando.x, z: calibrando.z, px, py };
+    if (i >= 0) pares[i] = par; else pares.push(par);
+    calibrando = null;
+    cv.classList.remove('cal');
+    $('hud').textContent = 'Arraste para mover. Role ou pince para aproximar.';
+    listarPares();
+    if (pares.length >= 2) aplicarCalibracao();
+    else $('calResultado').textContent = 'Agora marque um segundo local, bem longe do primeiro.';
+    return;
+  }
+  const b = paraBloco(px, py);
+  pick = { x: Math.round(b.x), z: Math.round(b.z) };
+  lastPoint = pick;
+  atualizarInfo();
+  desenhar();
+}
+
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) moveu = 0;
+  if (ptrs.size === 2) distAnt = distPtrs();
+});
+cv.addEventListener('pointermove', e => {
+  const r = cv.getBoundingClientRect();
+  atualizarCursor(e.clientX - r.left, e.clientY - r.top);
+  if (!ptrs.has(e.pointerId)) return;
+  const ant = ptrs.get(e.pointerId);
+  const novo = { x: e.clientX, y: e.clientY };
+  if (ptrs.size === 1) {
+    const dx = novo.x - ant.x, dy = novo.y - ant.y;
+    view.tx += dx; view.ty += dy;
+    moveu += Math.abs(dx) + Math.abs(dy);
+    ptrs.set(e.pointerId, novo);
+    limitar();
+    desenhar();
+  } else if (ptrs.size === 2) {
+    ptrs.set(e.pointerId, novo);
+    const d = distPtrs(), m = meioPtrs();
+    if (distAnt > 0) zoomEm(m.x - r.left, m.y - r.top, d / distAnt);
+    distAnt = d;
+    moveu += 10;
+  }
+});
+function fim(e) {
+  const tinha = ptrs.has(e.pointerId);
+  if (tinha && ptrs.size === 1 && moveu < 6 && e.type === 'pointerup') clicar(e);
+  ptrs.delete(e.pointerId);
+  distAnt = 0;
+}
+cv.addEventListener('pointerup', fim);
+cv.addEventListener('pointercancel', fim);
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  zoomEm(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+cv.addEventListener('keydown', e => {
+  const passo = 80;
+  const mapa = { ArrowLeft: [passo, 0], ArrowRight: [-passo, 0], ArrowUp: [0, passo], ArrowDown: [0, -passo] };
+  if (mapa[e.key]) { e.preventDefault(); view.tx += mapa[e.key][0]; view.ty += mapa[e.key][1]; limitar(); desenhar(); }
+  else if (e.key === '+' || e.key === '=') zoomEm(cw / 2, ch / 2, 1.4);
+  else if (e.key === '-') zoomEm(cw / 2, ch / 2, 1 / 1.4);
+  else if (e.key === '0') { ajustar(); desenhar(); }
+});
+
+/* ---------- Botões e campos ---------- */
+$('zin').addEventListener('click', () => zoomEm(cw / 2, ch / 2, 1.5));
+$('zout').addEventListener('click', () => zoomEm(cw / 2, ch / 2, 1 / 1.5));
+$('zfit').addEventListener('click', () => { ajustar(); desenhar(); });
+
+$('btnMostrar').addEventListener('click', () => {
+  const x = $('inX').value.trim(), z = $('inZ').value.trim();
+  if (x === '' || z === '') { avisar('Digite X e Z.'); return; }
+  definirMe(Number(x), Number(z), true);
+});
+['inX', 'inZ'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('btnMostrar').click(); }));
+$('btnLimpar').addEventListener('click', () => {
+  me = null; pick = null; lastPoint = null;
+  $('inX').value = ''; $('inZ').value = '';
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  atualizarInfo();
+  desenhar();
+});
+
+$('btnCoords').addEventListener('click', () => {
+  if (!lastPoint) { avisar('Escolha um ponto no mapa primeiro.'); return; }
+  copiar(lastPoint.x + ' ' + lastPoint.z, 'Coordenadas copiadas.');
+});
+$('btnTp').addEventListener('click', () => {
+  if (!lastPoint) { avisar('Escolha um ponto no mapa primeiro.'); return; }
+  copiar('/tp @s ' + lastPoint.x + ' ~ ' + lastPoint.z, 'Comando copiado.');
+});
+$('btnLink').addEventListener('click', () => {
+  const p = me || lastPoint;
+  if (!p) { avisar('Digite sua posição ou escolha um ponto primeiro.'); return; }
+  copiar(location.origin + location.pathname + '#x=' + p.x + '&z=' + p.z, 'Link copiado.');
+});
+
+$('busca').addEventListener('input', e => montarLista(e.target.value));
+$('selGrade').addEventListener('change', desenhar);
+$('chkGrade').addEventListener('change', desenhar);
+
+$('btnMarcar').addEventListener('click', () => {
+  const l = LOCAIS[Number($('selCal').value)];
+  if (!l) return;
+  calibrando = l;
+  cv.classList.add('cal');
+  $('hud').textContent = 'Clique no mapa onde fica: ' + l.nome;
+  avisar('Clique onde fica ' + l.nome + '.');
+});
+$('btnRestaurar').addEventListener('click', () => {
+  cal = padrao();
+  apagar('mapaCal');
+  pares.length = 0;
+  calibrando = null;
+  cv.classList.remove('cal');
+  listarPares();
+  $('calResultado').textContent = 'Calibração padrão restaurada.';
+  $('btnCopiarCal').hidden = true;
+  desenhar();
+});
+$('btnCopiarCal').addEventListener('click', () => copiar(textoConfig(), 'Configuração copiada.'));
+
+window.addEventListener('resize', () => resize());
+window.addEventListener('hashchange', () => { const h = lerHash(); if (h) definirMe(h.x, h.z, true); });
+
+montarLista('');
+montarSelCal();
+atualizarInfo();
+resize(true);
+})();
+</script>
 </body>
 </html>
