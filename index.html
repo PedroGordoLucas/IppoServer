@@ -65,7 +65,7 @@ details p{color:var(--muted);margin:10px 0}
 <div id="app">
   <div id="stage">
     <canvas id="c" tabindex="0" aria-label="Mapa com grade de coordenadas. Use as setas para mover e + ou - para aproximar."></canvas>
-    <div id="carregando">Carregando o mapa (cerca de 43 MB)...</div>
+    <div id="carregando">Carregando o mapa...</div>
     <div id="aviso" role="status" aria-live="polite"></div>
     <div id="zoom">
       <button id="zin" type="button" aria-label="Aproximar">+</button>
@@ -117,7 +117,7 @@ details p{color:var(--muted);margin:10px 0}
 
     <details>
       <summary>Calibrar o mapa</summary>
-      <p>O mapa começa com uma estimativa: 24.000 blocos de largura e o centro (0, 0) no meio da imagem. Se os pontos ficarem deslocados, escolha dois locais longe um do outro, marque cada um no lugar certo da imagem e a grade se ajusta.</p>
+      <p>O mapa usa a dimensão de 24.798 × 14.302 blocos e considera o centro da imagem como (0, 0). Se os pontos ficarem deslocados, escolha dois locais longe um do outro, marque cada um no lugar certo da imagem e a grade se ajusta.</p>
       <label>Local conhecido<select id="selCal"></select></label>
       <div class="row" style="margin-top:10px">
         <button id="btnMarcar" type="button">Marcar no mapa</button>
@@ -137,9 +137,12 @@ details p{color:var(--muted);margin:10px 0}
 'use strict';
 
 /* ---------- Configuração ---------- */
-const IMG_SRC = 'Earth123k.png';
-let IMG_W = 7736, IMG_H = 4423;
-const LARGURA_BLOCOS = 24000;
+const IMG_SRC = 'AAS.png';
+let IMG_W = 24798;
+let IMG_H = 14302;
+const LARGURA_BLOCOS = 24798;
+const ALTURA_BLOCOS = 14302;
+const CAL_STORAGE_KEY = 'mapaCal-v2-24798x14302';
 
 // Para adicionar um local, copie uma linha e troque nome, x e z.
 const LOCAIS = [
@@ -174,9 +177,9 @@ const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 const apagar = k => { try { localStorage.removeItem(k); } catch (e) {} };
 
 /* ---------- Calibração (bloco <-> pixel da imagem) ---------- */
-const padrao = () => ({ bx: LARGURA_BLOCOS / IMG_W, bz: LARGURA_BLOCOS / IMG_W, ox: IMG_W / 2, oz: IMG_H / 2 });
+const padrao = () => ({ bx: LARGURA_BLOCOS / IMG_W, bz: ALTURA_BLOCOS / IMG_H, ox: IMG_W / 2, oz: IMG_H / 2 });
 const valida = c => (c && [c.bx, c.bz, c.ox, c.oz].every(Number.isFinite) && c.bx > 0 && c.bz > 0) ? c : null;
-let cal = valida(ler('mapaCal')) || padrao();
+let cal = valida(ler(CAL_STORAGE_KEY)) || padrao();
 const paraImg = (x, z) => ({ px: cal.ox + x / cal.bx, py: cal.oz + z / cal.bz });
 const paraBloco = (px, py) => ({ x: (px - cal.ox) * cal.bx, z: (py - cal.oz) * cal.bz });
 
@@ -194,7 +197,7 @@ img.decoding = 'async';
 img.onload = () => {
   if (img.naturalWidth && (img.naturalWidth !== IMG_W || img.naturalHeight !== IMG_H)) {
     IMG_W = img.naturalWidth; IMG_H = img.naturalHeight;
-    if (!ler('mapaCal')) cal = padrao();
+    if (!ler(CAL_STORAGE_KEY)) cal = padrao();
   }
   imgOk = true;
   $('carregando').hidden = true;
@@ -202,7 +205,7 @@ img.onload = () => {
   const h = lerHash();
   if (h) definirMe(h.x, h.z, true);
 };
-img.onerror = () => { $('carregando').textContent = 'Não encontrei o arquivo Earth123k.png na mesma pasta desta página.'; };
+img.onerror = () => { $('carregando').textContent = 'Não encontrei o arquivo AAS.png na mesma pasta desta página.'; };
 img.src = IMG_SRC;
 
 /* ---------- Tela ---------- */
@@ -480,7 +483,7 @@ function aplicarCalibracao() {
     return;
   }
   cal = { bx: 1 / fx.k, bz: 1 / fz.k, ox: fx.o, oz: fz.o };
-  guardar('mapaCal', cal);
+  guardar(CAL_STORAGE_KEY, cal);
   const r = v => Math.round(v * 100000) / 100000;
   $('calResultado').textContent = 'Calibração aplicada neste navegador.\nBlocos por pixel: X ' + r(cal.bx) + ', Z ' + r(cal.bz) + '.';
   $('btnCopiarCal').hidden = false;
@@ -623,7 +626,7 @@ $('btnMarcar').addEventListener('click', () => {
 });
 $('btnRestaurar').addEventListener('click', () => {
   cal = padrao();
-  apagar('mapaCal');
+  apagar(CAL_STORAGE_KEY);
   pares.length = 0;
   calibrando = null;
   cv.classList.remove('cal');
