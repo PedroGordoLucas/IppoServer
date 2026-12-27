@@ -137,7 +137,7 @@ details p{color:var(--muted);margin:10px 0}
 'use strict';
 
 /* ---------- Configuração ---------- */
-const IMG_SRC = 'AAS.png';
+const IMG_SRC = 'AAS.jpeg';
 let IMG_W = 24798;
 let IMG_H = 14302;
 const LARGURA_BLOCOS = 24798;
@@ -205,7 +205,7 @@ img.onload = () => {
   const h = lerHash();
   if (h) definirMe(h.x, h.z, true);
 };
-img.onerror = () => { $('carregando').textContent = 'Não encontrei o arquivo AAS.png na mesma pasta desta página.'; };
+img.onerror = () => { $('carregando').textContent = 'Não encontrei o arquivo AAS.jpeg na mesma pasta desta página.'; };
 img.src = IMG_SRC;
 
 /* ---------- Tela ---------- */
